@@ -46,7 +46,7 @@ async def on_message(ctx: discord.Message):
         "",
         ctx.content,
     )
-    clean_content = re.sub(r"<@!?\d+>", "", clean_content)
+    clean_content = re.sub(r"<@(!|&)?\d+>", "", clean_content)
     clean_content = re.sub(r"\s+", " ", clean_content).strip()
 
     words = clean_content.split(" ")
