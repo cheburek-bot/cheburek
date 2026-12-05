@@ -1,3 +1,4 @@
+import asyncio
 import io
 import os
 import random
@@ -11,7 +12,9 @@ from PIL import Image
 load_dotenv()
 
 chain = Chain()
-meme_gen = MemeGenerator()
+meme_gen = MemeGenerator(
+    max_images_size_per_guild=float(os.environ["MAX_IMAGES_SIZE_PER_GUILD"]) * 1024**2
+)
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -50,7 +53,7 @@ async def on_message(ctx: discord.Message):
     clean_content = re.sub(r"\s+", " ", clean_content).strip()
 
     words = clean_content.split(" ")
-    chain.process_words(words, guild_id)
+    chain.process_words(guild_id, words)
 
     # Process attachments too
 
@@ -82,11 +85,34 @@ async def on_message(ctx: discord.Message):
             print("Failed to reply a message:", e)
     else:
         if random.random() < float(os.environ["MESSAGE_CHANCE"]):
-            try:
-                message = chain.generate_message(random.randint(2, 12), guild_id)
-                await ctx.channel.send(message)
-            except Exception as e:
-                print("Failed to send message:", e)
+            await asyncio.sleep(2)
+
+            if random.random() < float(os.environ["IMAGE_CHANCE"]):
+                if not chain.get_words_count(guild_id):
+                    return
+
+                if not meme_gen.get_images_count(guild_id):
+                    return
+
+                message1 = chain.generate_message(random.randint(2, 8), guild_id)
+                message2 = chain.generate_message(random.randint(2, 8), guild_id)
+                img = meme_gen.get_random_image(guild_id)
+
+                meme = meme_gen.create_meme(message1, message2, img)
+
+                with io.BytesIO() as image_binary:
+                    meme.save(image_binary, "PNG")
+                    image_binary.seek(0)
+
+                    await ctx.channel.send(
+                        file=discord.File(fp=image_binary, filename="meme.png")
+                    )
+            else:
+                try:
+                    message = chain.generate_message(random.randint(2, 12), guild_id)
+                    await ctx.channel.send(message)
+                except Exception as e:
+                    print("Failed to send message:", e)
 
 
 @bot.command(
