@@ -2,11 +2,11 @@ import io
 import os
 import random
 import re
-from pathlib import Path
 
 import discord
 from cheburek_core import Chain, MemeGenerator
 from dotenv import load_dotenv
+from PIL import Image
 
 load_dotenv()
 
@@ -17,6 +17,14 @@ intents = discord.Intents.default()
 intents.message_content = True
 
 bot = discord.Bot(intents=intents)
+
+
+def get_error_embed(description: str):
+    return discord.Embed(
+        title="Ошибка",
+        description=description,
+        color=discord.Color.red(),
+    )
 
 
 @bot.event
@@ -44,7 +52,19 @@ async def on_message(ctx: discord.Message):
     words = clean_content.split(" ")
     chain.process_words(words, guild_id)
 
-    # Reply when someone mentioned/replied to bot
+    # Process attachments too
+
+    for a in ctx.attachments:
+        if not a.content_type or not a.content_type.startswith("image/"):
+            continue
+
+        data = await a.read()
+        image = Image.open(io.BytesIO(data))
+        image.load()
+
+        meme_gen.save_image(guild_id, image)
+
+    # Reply when someone mentioned/replied to the bot
 
     mentioned = bot.user in ctx.mentions
 
@@ -61,8 +81,6 @@ async def on_message(ctx: discord.Message):
         except Exception as e:
             print("Failed to reply a message:", e)
     else:
-        # Try a chance to generate and send a message
-
         if random.random() < float(os.environ["MESSAGE_CHANCE"]):
             try:
                 message = chain.generate_message(random.randint(2, 12), guild_id)
@@ -82,12 +100,11 @@ async def generate(interaction: discord.Interaction):
     guild_id = str(interaction.guild_id)
 
     if chain.get_words_count(guild_id) == 0:
-        embed = discord.Embed(
-            title="Ошибка",
-            description="Не хватает слов! Отправьте больше сообщений и повторите команду.",
-            color=discord.Color.red(),
+        await interaction.respond(
+            embed=get_error_embed(
+                "Не хватает слов! Отправьте больше сообщений и повторите команду."
+            )
         )
-        await interaction.respond(embed=embed)
         return
 
     message = chain.generate_message(random.randint(2, 12), guild_id)
@@ -108,19 +125,19 @@ async def fresco(interaction: discord.Interaction):
     await interaction.response.defer()
 
     if chain.get_words_count(guild_id) == 0:
-        embed = discord.Embed(
-            title="Ошибка",
-            description="Не хватает слов! Отправьте больше сообщений и повторите команду.",
-            color=discord.Color.red(),
+        await interaction.respond(
+            embed=get_error_embed(
+                "Не хватает слов! Отправьте больше сообщений и повторите команду.",
+            )
         )
-        await interaction.respond(embed=embed)
         return
 
     message = chain.generate_message(random.randint(2, 8), guild_id)
-    img = meme_gen.create_fresco(message)
+
+    meme = meme_gen.create_fresco(message)
 
     with io.BytesIO() as image_binary:
-        img.save(image_binary, "PNG")
+        meme.save(image_binary, "PNG")
         image_binary.seek(0)
 
         await interaction.respond(
@@ -129,7 +146,92 @@ async def fresco(interaction: discord.Interaction):
 
 
 @bot.command(
-    description="Display bot stats",
+    description="Generate a demotivator",
+    description_localizations={"ru": "Сгенерировать демотиватор"},
+)
+async def demotivator(interaction: discord.Interaction):
+    if not interaction.guild_id:
+        return
+
+    guild_id = str(interaction.guild_id)
+
+    await interaction.response.defer()
+
+    if not chain.get_words_count(guild_id):
+        await interaction.respond(
+            embed=get_error_embed(
+                "Не хватает слов! Отправьте больше сообщений и повторите команду."
+            )
+        )
+        return
+
+    if not meme_gen.get_images_count(guild_id):
+        await interaction.respond(
+            embed=get_error_embed(
+                "Не хватает картинок! Отправьте больше картинок и повторите команду."
+            )
+        )
+        return
+
+    message = chain.generate_message(random.randint(2, 8), guild_id)
+    img = meme_gen.get_random_image(guild_id)
+
+    meme = meme_gen.create_demotivator(message, img)
+
+    with io.BytesIO() as image_binary:
+        meme.save(image_binary, "PNG")
+        image_binary.seek(0)
+
+        await interaction.respond(
+            file=discord.File(fp=image_binary, filename="demotivator.png")
+        )
+
+
+@bot.command(
+    description="Generate a meme",
+    description_localizations={"ru": "Сгенерировать мем"},
+)
+async def meme(interaction: discord.Interaction):
+    if not interaction.guild_id:
+        return
+
+    guild_id = str(interaction.guild_id)
+
+    await interaction.response.defer()
+
+    if not chain.get_words_count(guild_id):
+        await interaction.respond(
+            embed=get_error_embed(
+                "Не хватает слов! Отправьте больше сообщений и повторите команду."
+            )
+        )
+        return
+
+    if not meme_gen.get_images_count(guild_id):
+        await interaction.respond(
+            embed=get_error_embed(
+                "Не хватает картинок! Отправьте больше картинок и повторите команду."
+            )
+        )
+        return
+
+    message1 = chain.generate_message(random.randint(2, 8), guild_id)
+    message2 = chain.generate_message(random.randint(2, 8), guild_id)
+    img = meme_gen.get_random_image(guild_id)
+
+    meme = meme_gen.create_meme(message1, message2, img)
+
+    with io.BytesIO() as image_binary:
+        meme.save(image_binary, "PNG")
+        image_binary.seek(0)
+
+        await interaction.respond(
+            file=discord.File(fp=image_binary, filename="meme.png")
+        )
+
+
+@bot.command(
+    description="Display statistics",
     description_localizations={"ru": "Показать статистику"},
 )
 async def stats(interaction: discord.Interaction):
@@ -140,6 +242,7 @@ async def stats(interaction: discord.Interaction):
 
     words = chain.get_words_count(guild_id)
     links = chain.get_links_count(guild_id)
+    images = meme_gen.get_images_count(guild_id)
 
     if interaction.guild:
         name = interaction.guild.name
@@ -154,6 +257,9 @@ async def stats(interaction: discord.Interaction):
 
     embed.add_field(name="📖 Слова", value=f"{words} слов")
     embed.add_field(name="🔗 Связи", value=f"{links} связей")
+    embed.add_field(name="🌅 Картинки", value=f"{images} картинок")
+
+    embed.set_footer(text="В целях безопасности данные периодически сбрасываются.")
 
     await interaction.response.send_message(embed=embed)
 
