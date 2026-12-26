@@ -3,9 +3,17 @@ name = "cheburek"
 version = "1.2.0"
 description = "Discord bot that generates text messages using the Markov chain."
 readme = "README.md"
+authors = [{ name = "Kirill Siukhin", email = "kirillsiukhin@proton.me" }]
 requires-python = ">=3.14"
 dependencies = [
-    "cheburek-core>=1.0.0",
-    "py-cord>=2.8.1",
-    "python-dotenv>=1.2.4",
+  "cheburek-core>=1.0.0",
+  "py-cord>=2.8.1",
+  "python-dotenv>=1.2.4",
 ]
+
+[project.scripts]
+cheburek = "cheburek:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
